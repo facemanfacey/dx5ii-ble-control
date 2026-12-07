@@ -1,0 +1,24 @@
+# Home Assistant: DX5 II input switching over BLE.
+# Requires `cryptography` in the HA container (python). Save as <config>/packages/dx5_input.yaml.
+# The controller performs the signed ECDSA handshake automatically before switching input.
+
+shell_command:
+  dx5_input: "python3 /config/dx5/dx5_ble.py input {{ source }}"
+
+input_select:
+  dx5_input:
+    name: DX5 input
+    options: [optical, usb, bt]
+    icon: mdi:import
+
+automation:
+  - id: dx5_input_set
+    alias: DX5 - input
+    mode: queued
+    trigger:
+      - platform: state
+        entity_id: input_select.dx5_input
+    action:
+      - action: shell_command.dx5_input
+        data:
+          source: "{{ trigger.to_state.state }}"

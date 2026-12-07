@@ -1,0 +1,84 @@
+# Home Assistant package: TOPPING DX5 II over BLE
+# Install: copy tools/dx5_ble.py to <HA config>/dx5/dx5_ble.py
+#          save this file as <HA config>/packages/dx5.yaml
+#          and make sure configuration.yaml has:
+#            homeassistant:
+#              packages: !include_dir_named packages
+# The script runs inside the HA container (which already ships bleak) and talks to the
+# host's patched bluetoothd over D-Bus, the same path HA's own Bluetooth integration uses.
+
+shell_command:
+  dx5_volume: "python3 /config/dx5/dx5_ble.py volume {{ db }}"
+  dx5_mute: "python3 /config/dx5/dx5_ble.py mute {{ state }}"
+  dx5_power: "python3 /config/dx5/dx5_ble.py power {{ state }}"
+
+input_number:
+  dx5_volume:
+    name: DX5 volume
+    min: -60
+    max: -10          # matches the script's safety ceiling
+    step: 0.5
+    unit_of_measurement: dB
+    mode: slider
+    icon: mdi:volume-high
+
+input_boolean:
+  dx5_mute:
+    name: DX5 mute
+    icon: mdi:volume-off
+  dx5_power:
+    name: DX5 power
+    icon: mdi:power
+
+command_line:
+  - sensor:
+      name: DX5 state
+      unique_id: dx5_state
+      command: "python3 /config/dx5/dx5_ble.py status --json"
+      value_template: "{{ value_json.volume_db }}"
+      unit_of_measurement: dB
+      json_attributes:
+        - is_on
+        - is_mute
+        - input_type
+        - output_type
+        - volume
+      scan_interval: 300
+      command_timeout: 45
+
+automation:
+  - id: dx5_volume_set
+    alias: DX5 - set volume
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: input_number.dx5_volume
+    action:
+      - delay: "00:00:00.6"      # debounce slider drags
+      - action: shell_command.dx5_volume
+        data:
+          db: "{{ states('input_number.dx5_volume') | float }}"
+
+  - id: dx5_mute_set
+    alias: DX5 - mute
+    mode: queued
+    trigger:
+      - platform: state
+        entity_id: input_boolean.dx5_mute
+        to: ["on", "off"]
+    action:
+      - action: shell_command.dx5_mute
+        data:
+          state: "{{ trigger.to_state.state }}"
+
+  - id: dx5_power_set
+    alias: DX5 - power
+    mode: queued
+    trigger:
+      - platform: state
+        entity_id: input_boolean.dx5_power
+        to: ["on", "off"]
+    action:
+      - action: shell_command.dx5_power
+        data:
+          state: "{{ trigger.to_state.state }}"
