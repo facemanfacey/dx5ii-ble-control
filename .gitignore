@@ -4,3 +4,7 @@ __pycache__/
 *.snoop
 *.zip
 .env
+
+# Windows artifact
+NUL
+nul

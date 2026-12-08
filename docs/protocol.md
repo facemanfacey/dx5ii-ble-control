@@ -105,6 +105,45 @@ The DAC silently ignores a write it does not like. **A successful write proves n
 by reading state back. It also does not echo setter replies promptly; the vendor app's own volume
 echo in one capture arrived 14 seconds late. Poll `cmd 278` instead of waiting.
 
+## Related: the USB HID transport has a read verb
+
+The community USB documentation (`tcreswick/topping-dx5ii-linux`, `docs/PROTOCOL.md`) states that
+all observed frames use header `20 01` and that a request/response verb "presumably exists but has
+not been identified". It has now been identified — and `20 01` is not a header at all:
+
+```
+byte 2 = verb          0x20 = write,  0x10 = READ
+byte 3 = frame count   total frames in the reply
+byte 4 = frame index
+bytes 5-6 = command    16-bit; high byte is the property "group" (0x71 audio, 0x11 system)
+bytes 7-10 = data      32-bit big-endian
+```
+
+That document reads bytes `[4:6]` as a big-endian group ID; in reality byte 4 is the frame index
+and byte 5 is the command's high byte. The same bytes are on the wire, but the interpretation
+differs — `0x7103` is mute, `0x710C` is getSettings.
+
+**Polling the full state:**
+
+```
+send  22 33 | 10 01 | 00 71 0c | 00 00 00 00 | 00 00 | 66 77 | 00
+                ^ READ     ^ getSettings
+
+reply 52 frames, each carrying total=52 with index counting 0..51
+```
+
+Decoded, that block returns volume, mute, input, output, gain, PCM filter, power trigger, the input
+and output option masks and the PEQ metadata — the whole of the "cannot read state at startup" gap.
+**PEQ enable itself is a separate query, command `0x7132`.**
+
+Two further corrections to the published USB notes:
+
+- **The CRC is not validated.** Working implementations transmit `00 00` in `[11:13]` and the device
+  accepts every frame. The CRC-16/MODBUS derivation correctly describes what the vendor sends; it is
+  not required in order to write successfully.
+- **`getSettings` is a 52-frame block, not a single reply.** A host that reads one frame and stops
+  sees nothing useful, which is a likely reason the query appeared not to exist.
+
 ## Reference implementation
 
 `src/dx5_ble.py` — ~300 lines, standard library plus `bleak` and `cryptography`. Read it alongside

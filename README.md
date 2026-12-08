@@ -137,6 +137,11 @@ kernel driver that gives you native ALSA controls.
 Use USB if you can. The only reason this project exists is that the DAC's single USB-B port was
 occupied by the audio PC, and the whole point was to control it **with that PC off**.
 
+**Note for USB HID users:** that project's open question — how to poll the current state, since the
+driver can start out of sync — is answered in [docs/protocol.md](docs/protocol.md). Byte 2 of the
+frame is a verb (`0x10` read, `0x20` write), not part of a fixed header, and `0x710C` returns the
+entire settings block on demand.
+
 ---
 
 ## Contents
